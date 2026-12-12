@@ -28,7 +28,7 @@ nav button.on{color:var(--ink);border-top-color:var(--y)}
 .paper .row{display:flex;justify-content:space-between;gap:24px}.paper .r{text-align:right}
 .paper .to{font-size:20px;border-bottom:1px solid #111;display:inline-block;margin-bottom:8px}
 .paper .big{margin:20px 0;padding:10px 14px;border:2px solid #111;font-size:16px;display:flex;justify-content:space-between;align-items:center}.paper .big b{font-size:22px}
-.paper table{width:100%;border-collapse:collapse;margin-top:8px}.paper th,.paper td{border:1px solid #777;padding:4px 6px}.paper th{background:#eee}.paper td.n{text-align:right}
+.paper table{width:100%;border-collapse:collapse;margin-top:8px}.paper th,.paper td{border:1px solid #777;padding:4px 6px}.paper th{background:#eee}.paper td.n{text-align:right}.paper td.c{text-align:center}
 .paper .tt{width:50%;margin-left:auto}.paper .pl{white-space:pre-line}
 </style></head><body>
 <header id="hd">日報・請求書</header><main id="main"></main>
@@ -37,9 +37,9 @@ nav button.on{color:var(--ink);border-top-color:var(--y)}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script>
-const K='nippo-v1',def={s:{name:'',company:'',zip:'',addr:'',tel:'',inv:'',bank:'',close:0,fy:4},clients:[],reports:[],invoices:[]};
+const K='nippo-v1',def={s:{name:'',company:'',zip:'',addr:'',tel:'',inv:'',bank:'',close:0,fy:4,dm:1,dd:0,sd:true,units:'人工,式,日,時間,m,m²,本,個,台,t,kg,枚'},clients:[],reports:[],invoices:[]};
 let D;try{D=JSON.parse(localStorage.getItem(K)||'null')||{};}catch(e){D={}}
-D.s=Object.assign({},def.s,D.s);['clients','reports','invoices'].forEach(k=>D[k]=D[k]||[]);
+D.s=Object.assign({},def.s,D.s);if(!Array.isArray(D.s.prices)||D.s.prices.length!==5)D.s.prices=[...Array(5)].map(()=>({n:'',v:0}));['clients','reports','invoices'].forEach(k=>D[k]=D[k]||[]);
 const save=()=>{try{localStorage.setItem(K,JSON.stringify(D))}catch(e){toast('保存できませんでした')}};
 const $=s=>document.querySelector(s),pad=n=>String(n).padStart(2,'0');
 const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -53,28 +53,35 @@ function period(ym){const[y,m]=ym.split('-').map(Number),c=+D.s.close;return c?[
 const tot=v=>{const sub=v.items.reduce((a,i)=>a+i.amt,0),tax=Math.floor(sub*0.1);return{sub,tax,tot:sub+tax}};
 function build(cid,a,b){const c=cl(cid),it=[];
 D.reports.filter(r=>r.cid===cid&&r.date>=a&&r.date<=b).sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:0).forEach(r=>{
-it.push({date:r.date,desc:r.site,qty:r.nin,unit:'人工',price:r.price,amt:Math.round(r.nin*r.price)});
+it.push({date:r.date,desc:r.site,qty:r.nin,unit:r.unit||'人工',price:r.price,amt:Math.round(r.nin*r.price)});
 if(r.ot>0)it.push({date:r.date,desc:'残業 '+r.site,qty:r.ot,unit:'時間',price:c.ot||0,amt:Math.round(r.ot*(c.ot||0))})});return it}
 const opts=(a,sel)=>a.map(c=>`<option value="${c.id}" ${c.id===sel?'selected':''}>${E(c.name)}</option>`).join('');
+const pl=()=>D.s.prices.map((p,i)=>({i,n:p.n||`単価${i+1}`,v:+p.v||0})).filter(p=>p.v>0);
+const dueOf=(y,m)=>{const k=+D.s.dm,d=+D.s.dd;return iso(d?new Date(y,m-1+k,d):new Date(y,m+k,0))};
+const ul=()=>{const l=String(D.s.units||'').split(/[,、\n]+/).map(x=>x.trim()).filter(Boolean);return l.length?l:['人工']};
+const uo=sel=>{const l=ul();if(sel&&!l.includes(sel))l.push(sel);return l.map(u=>`<option ${u===sel?'selected':''}>${E(u)}</option>`).join('')};
 const mopts=v=>[...Array(12)].map((_,i)=>`<option value=${i+1} ${+v==i+1?'selected':''}>${i+1}月</option>`).join('');
 
 /* ---- 日報 ---- */
 function vReport(){
 if(!D.clients.length)return`<div class=card>最初に「設定」で取引先を登録してください。<div class=btns><button class=pri onclick="go('c')">設定を開く</button></div></div>`;
-const r=D.reports.find(x=>x.id===repEdit)||{date:today(),cid:D.clients[0].id,site:'',nin:1,price:D.clients[0].defp||'',ot:0,note:''};
+const r=D.reports.find(x=>x.id===repEdit)||{date:today(),cid:D.clients[0].id,site:'',nin:1,price:(pl()[0]||{}).v||'',ot:0,note:''};
+const sel=pl().find(p=>p.v===+r.price),pk=sel?String(sel.i):'x';
 const list=D.reports.filter(x=>x.date.startsWith(rm)).sort((a,b)=>a.date<b.date?1:-1);
 return`<div class=card><b>${repEdit?'日報を修正':'日報を入力'}</b>
 <label>日付</label><input id=rd type=date value="${r.date}">
-<label>取引先</label><select id=rc onchange="pre(this.value)">${opts(D.clients,r.cid)}</select>
+<label>取引先</label><select id=rc>${opts(D.clients,r.cid)}</select>
 <label>現場名または名称</label><input id=rs value="${E(r.site)}">
-<div class=g2><div><label>人工</label><input id=rn type=number inputmode=decimal step=any value="${r.nin}"></div><div><label>単価(円)</label><input id=rp type=number inputmode=numeric step=any value="${r.price}"></div></div>
+<div class=g2><div><label>数量</label><input id=rn type=number inputmode=decimal step=any value="${r.nin}"></div><div><label>単位</label><select id=ru>${uo(r.unit||ul()[0])}</select></div></div>
+<label>単価</label><select id=rk onchange="pkc(this.value)">${pl().map(p=>`<option value=${p.i} ${String(p.i)===pk?'selected':''}>${E(p.n)} ${Y(p.v)}</option>`).join('')}<option value=x ${pk==='x'?'selected':''}>任意金額</option></select>
+<div id=rpw style="display:${pk==='x'?'block':'none'}"><label>任意金額(円)</label><input id=rp type=number inputmode=numeric step=any value="${pk==='x'?r.price:''}"></div>
 <label>残業(時間)</label><input id=ro type=number inputmode=decimal step=any value="${r.ot}">
 <label>備考</label><input id=rt value="${E(r.note)}">
 <div class=btns><button class=pri onclick="saveRep()">保存</button>${repEdit?'<button class=sub onclick="repEdit=null;render()">キャンセル</button>':''}</div></div>
 <div class=card><label style="margin-top:0">表示する月</label><input type=month value="${rm}" onchange="rm=this.value;render()">
-${list.map(x=>`<div class=li><div>${md(x.date)} ${E(x.site)}<div class=mut>${E(cl(x.cid).name)} / ${x.nin}人工×${Y(x.price)}${x.ot?` / 残業${x.ot}h`:''}${x.note?' / '+E(x.note):''}</div></div><div style="white-space:nowrap"><button class="sub sm" onclick="repEdit='${x.id}';render();scrollTo(0,0)">修正</button> <button class="dng sm" onclick="delRep('${x.id}')">削除</button></div></div>`).join('')||'<p class=mut>この月の日報はまだありません。</p>'}</div>`}
-function pre(id){if(!repEdit)$('#rp').value=cl(id).defp||''}
-function saveRep(){const o={date:$('#rd').value,cid:$('#rc').value,site:$('#rs').value.trim(),nin:+$('#rn').value||0,price:+$('#rp').value||0,ot:+$('#ro').value||0,note:$('#rt').value.trim()};
+${list.map(x=>`<div class=li><div>${md(x.date)} ${E(x.site)}<div class=mut>${E(cl(x.cid).name)} / ${x.nin}${E(x.unit||'人工')}×${Y(x.price)}${x.ot?` / 残業${x.ot}h`:''}${x.note?' / '+E(x.note):''}</div></div><div style="white-space:nowrap"><button class="sub sm" onclick="repEdit='${x.id}';render();scrollTo(0,0)">修正</button> <button class="dng sm" onclick="delRep('${x.id}')">削除</button></div></div>`).join('')||'<p class=mut>この月の日報はまだありません。</p>'}</div>`}
+function pkc(v){$('#rpw').style.display=v==='x'?'block':'none'}
+function saveRep(){const k=$('#rk').value,o={date:$('#rd').value,cid:$('#rc').value,site:$('#rs').value.trim(),nin:+$('#rn').value||0,unit:$('#ru').value,price:k==='x'?+$('#rp').value||0:+D.s.prices[+k].v,ot:+$('#ro').value||0,note:$('#rt').value.trim()};
 if(!o.date||!o.cid||!o.site)return toast('日付・取引先・現場名を入力してください');
 if(repEdit){Object.assign(D.reports.find(x=>x.id===repEdit),o);repEdit=null}else D.reports.push({id:uid(),...o});
 rm=o.date.slice(0,7);save();toast('保存しました');render()}
@@ -87,7 +94,7 @@ return`<div class=card><b>請求書を新しく作る</b><label>取引先</label
 <div class=card><b>発行した請求書</b>${l.map(v=>`<div class=li><div>${E(v.no)} ${E(cl(v.cid).name)}<div class=mut>${ymj(v.ym)}分 / ${Y(tot(v).tot)}${v.mod?' / 修正日 '+jp(v.mod):''}</div></div><button class="sub sm" onclick="invId='${v.id}';render();scrollTo(0,0)">開く</button></div>`).join('')||'<p class=mut>まだありません。</p>'}</div>`}
 function newInv(){const cid=$('#nc').value,ym=$('#nm').value;if(!ym)return toast('請求月を選んでください');
 const[a,b]=period(ym),[y,m]=ym.split('-').map(Number),items=build(cid,a,b),n=D.invoices.filter(v=>v.ym===ym).length+1;
-const v={id:uid(),no:`${y}${pad(m)}-${pad(n)}`,cid,ym,issue:today(),from:a,to:b,subject:`${m}月分 工事代金`,items,due:iso(new Date(y,m+1,0)),note:'',mod:'',out:false};
+const v={id:uid(),no:`${y}${pad(m)}-${pad(n)}`,cid,ym,issue:today(),from:a,to:b,subject:`${m}月分 工事代金`,items,due:dueOf(y,m),showDue:D.s.sd,note:'',mod:'',out:false};
 if(!items.length){v.items.push({date:a,desc:'',qty:1,unit:'人工',price:0,amt:0});toast('この期間の日報がないため空の明細で作成しました')}
 D.invoices.push(v);save();invId=v.id;render();scrollTo(0,0)}
 const inv=()=>D.invoices.find(x=>x.id===invId);
@@ -99,9 +106,9 @@ function ai(){const v=inv();v.items.push({date:v.to,desc:'',qty:1,unit:'式',pri
 function reimp(){const v=inv();if(confirm('明細を日報から作り直します。手入力の修正は消えます。よろしいですか?')){v.items=build(v.cid,v.from,v.to);touch();render()}}
 function vInvEdit(){const v=inv(),t=tot(v),f=(k,l,ty='text')=>`<label>${l}</label><input type=${ty} value="${E(v[k])}" onchange="ch('${k}',this.value)">`;
 return`<button class="sub sm" onclick="invId=null;render()">← 一覧へ戻る</button><div class=card style="margin-top:12px"><label style="margin-top:0">取引先</label><select onchange="ch('cid',this.value)">${opts(D.clients,v.cid)}</select>
-${f('no','請求番号')}<div class=g2><div>${f('issue','発行日','date')}</div><div>${f('due','支払期限','date')}</div></div><div class=g2><div>${f('from','請求期間 開始','date')}</div><div>${f('to','請求期間 終了','date')}</div></div>${f('subject','件名')}</div>
+${f('no','請求番号')}<div class=g2><div>${f('issue','発行日','date')}</div><div>${f('due','支払期限','date')}</div></div><div class=g2><div>${f('from','請求期間 開始','date')}</div><div>${f('to','請求期間 終了','date')}</div></div><label>支払期限の表示</label><select onchange="ch('showDue',this.value==='1')"><option value=1 ${v.showDue!==false?'selected':''}>表示する</option><option value=0 ${v.showDue===false?'selected':''}>表示しない</option></select>${f('subject','件名')}</div>
 <div class=card><b>明細</b>${v.items.map((i,n)=>`<div class=li style="display:block"><div class=g2><input type=date value="${i.date}" onchange="ci(${n},'date',this.value)"><input placeholder="内容" value="${E(i.desc)}" onchange="ci(${n},'desc',this.value)"></div>
-<div class=g4 style="margin-top:6px"><input type=number step=any inputmode=decimal placeholder="数量" value="${i.qty}" onchange="ci(${n},'qty',this.value)"><input placeholder="単位" value="${E(i.unit)}" onchange="ci(${n},'unit',this.value)"><input type=number step=any inputmode=numeric placeholder="単価" value="${i.price}" onchange="ci(${n},'price',this.value)"></div>
+<div class=g4 style="margin-top:6px"><input type=number step=any inputmode=decimal placeholder="数量" value="${i.qty}" onchange="ci(${n},'qty',this.value)"><select aria-label="単位" onchange="ci(${n},'unit',this.value)">${uo(i.unit)}</select><input type=number step=any inputmode=numeric placeholder="単価" value="${i.price}" onchange="ci(${n},'price',this.value)"></div>
 <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px"><span>金額 ${Y(i.amt)}</span><button class="dng sm" onclick="di(${n})">削除</button></div></div>`).join('')}
 <div class=btns><button class="sub sm" onclick="ai()">行を追加</button><button class="sub sm" onclick="reimp()">日報から再取り込み</button></div>
 <div class=tot>小計 ${Y(t.sub)}<br>消費税(10%) ${Y(t.tax)}<br><b>合計 ${Y(t.tot)}</b></div></div>
@@ -110,11 +117,11 @@ ${f('no','請求番号')}<div class=g2><div>${f('issue','発行日','date')}</di
 function delInv(){if(confirm('この請求書を削除しますか?')){D.invoices=D.invoices.filter(x=>x.id!==invId);invId=null;save();render()}}
 function invHtml(v){const c=cl(v.cid),s=D.s,t=tot(v);
 return`<div class="paper"><h1>請 求 書</h1><div class=row><div><div class=to>${E(c.name)} ${E(c.honor||'御中')}</div><div>件名:${E(v.subject)}</div><div>請求期間:${jp(v.from)}〜${jp(v.to)}</div></div>
-<div class=r><div>請求番号:${E(v.no)}</div><div>発行日:${jp(v.issue)}</div>${v.mod?`<div>修正日:${jp(v.mod)}</div>`:''}<div style="margin-top:10px"><b>${E(s.company)}</b><br>${E(s.name)}<br>${s.zip?'〒'+E(s.zip)+' ':''}${E(s.addr)}<br>TEL ${E(s.tel)}<br>登録番号 ${E(s.inv)}</div></div></div>
+<div class=r><div>請求番号:${E(v.no)}</div><div>発行日:${jp(v.issue)}</div>${v.mod?`<div>修正日:${jp(v.mod)}</div>`:''}<div style="margin-top:10px"><b>${E(s.company)}</b><br>${E(s.name)}<br>${s.zip?'〒'+E(s.zip)+'<br>':''}${E(s.addr)}<br>TEL ${E(s.tel)}<br>登録番号 ${E(s.inv)}</div></div></div>
 <div class=big><span>ご請求金額(税込)</span><b>${Y(t.tot)}</b></div>
-<table><tr><th>日付</th><th>内容</th><th>数量</th><th>単位</th><th>単価</th><th>金額</th><th>税率</th></tr>${v.items.map(i=>`<tr><td>${md(i.date)}</td><td>${E(i.desc)}</td><td class=n>${i.qty}</td><td>${E(i.unit)}</td><td class=n>${Y(i.price)}</td><td class=n>${Y(i.amt)}</td><td>10%</td></tr>`).join('')}</table>
+<table><tr><th>日付</th><th>内容</th><th>数量</th><th>単位</th><th>単価</th><th>金額</th><th>税率</th></tr>${v.items.map(i=>`<tr><td class=n>${md(i.date)}</td><td class=c>${E(i.desc)}</td><td class=n>${i.qty}</td><td class=c>${E(i.unit)}</td><td class=n>${Y(i.price)}</td><td class=n>${Y(i.amt)}</td><td class=c>10%</td></tr>`).join('')}</table>
 <table class=tt><tr><th>10%対象 小計</th><td class=n>${Y(t.sub)}</td></tr><tr><th>消費税(10%)</th><td class=n>${Y(t.tax)}</td></tr><tr><th>合計(税込)</th><td class=n><b>${Y(t.tot)}</b></td></tr></table>
-<p><b>お振込先</b><br><span class=pl>${E(s.bank)}</span></p><p>お支払期限:${jp(v.due)}</p>${v.note?`<p class=pl>備考:${E(v.note)}</p>`:''}</div>`}
+<p><b>お振込先</b><br><span class=pl>${E(s.bank)}</span></p>${v.showDue!==false&&v.due?`<p>お支払期限:${jp(v.due)}</p>`:''}${v.note?`<p class=pl>備考:${E(v.note)}</p>`:''}</div>`}
 function pInv(){const v=inv();preview(invHtml(v),`請求書_${cl(v.cid).name}_${v.no}.pdf`,()=>{v.out=true;save()})}
 
 /* ---- 集計 ---- */
@@ -122,9 +129,9 @@ function fy(){const n=new Date(),sm=+D.s.fy;let y=n.getFullYear();if(n.getMonth(
 function vSum(){const f=fy();return`<div class=card><b>月ごとの日報PDF</b><label>対象月(締日で区切った期間)</label><input id=sm type=month value="${sumM}" onchange="sumM=this.value"><label>取引先</label><select id=sc><option value="">すべて</option>${opts(D.clients)}</select><div class=btns><button class=pri onclick="pRpt()">プレビュー・PDF</button></div></div>
 <div class=card><b>年間の請求金額合計表</b><p class=mut>${f.y}年${f.sm}月〜${f.ey}年${f.em}月(現在まで)</p><div class=btns><button class=pri onclick="pAnn()">プレビュー・PDF</button></div></div>`}
 function pRpt(){const ym=$('#sm').value,cid=$('#sc').value;if(!ym)return toast('対象月を選んでください');const[a,b]=period(ym);
-const rs=D.reports.filter(r=>r.date>=a&&r.date<=b&&(!cid||r.cid===cid)).sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:0),n=rs.reduce((p,r)=>p+r.nin,0),o=rs.reduce((p,r)=>p+r.ot,0);
+const rs=D.reports.filter(r=>r.date>=a&&r.date<=b&&(!cid||r.cid===cid)).sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:0),n=(()=>{const u={};rs.forEach(r=>{const k=r.unit||'人工';u[k]=(u[k]||0)+r.nin});return Object.entries(u).map(([k,q])=>q+k).join(' / ')})(),o=rs.reduce((p,r)=>p+r.ot,0);
 const h=`<div class=paper><h1>作 業 日 報</h1><div class=row><div><b>${ymj(ym)}分</b>(${jp(a)}〜${jp(b)})<br>取引先:${cid?E(cl(cid).name):'すべて'}</div><div class=r>${E(D.s.company)}<br>${E(D.s.name)}</div></div>
-<table><tr><th>日付</th><th>取引先</th><th>現場名・名称</th><th>人工</th><th>単価</th><th>残業(h)</th><th>備考</th></tr>${rs.map(r=>`<tr><td>${md(r.date)}</td><td>${E(cl(r.cid).name)}</td><td>${E(r.site)}</td><td class=n>${r.nin}</td><td class=n>${Y(r.price)}</td><td class=n>${r.ot||''}</td><td>${E(r.note)}</td></tr>`).join('')}<tr><th colspan=3>合計</th><td class=n>${n}</td><td></td><td class=n>${o}</td><td></td></tr></table></div>`;
+<table><tr><th>日付</th><th>取引先</th><th>現場名・名称</th><th>数量</th><th>単価</th><th>残業(h)</th><th>備考</th></tr>${rs.map(r=>`<tr><td>${md(r.date)}</td><td>${E(cl(r.cid).name)}</td><td>${E(r.site)}</td><td class=n>${r.nin}${E(r.unit||'人工')}</td><td class=n>${Y(r.price)}</td><td class=n>${r.ot||''}</td><td>${E(r.note)}</td></tr>`).join('')}<tr><th colspan=3>合計</th><td class=n>${n}</td><td></td><td class=n>${o}</td><td></td></tr></table></div>`;
 preview(h,`日報_${ym}${cid?'_'+cl(cid).name:''}.pdf`)}
 function pAnn(){const f=fy(),n=new Date(),end=n.getFullYear()*12+n.getMonth(),rows=[];let y=f.y,m=f.sm;
 while(y*12+m-1<=end){const k=`${y}-${pad(m)}`,vs=D.invoices.filter(v=>v.ym===k);rows.push({k,n:vs.length,...vs.reduce((p,v)=>{const t=tot(v);return{sub:p.sub+t.sub,tax:p.tax+t.tax,tot:p.tot+t.tot}},{sub:0,tax:0,tot:0})});m++;if(m>12){m=1;y++}}
@@ -139,12 +146,17 @@ const em=+s.fy==1?12:+s.fy-1;
 return`<div class=card><b>自社情報</b>${f('company','会社名')}${f('name','氏名')}${f('zip','郵便番号')}${f('addr','住所')}${f('tel','電話番号','tel')}${f('inv','インボイス登録番号(T+13桁)')}<label>振込先(銀行・支店・種別・口座番号・名義)</label><textarea rows=3 onchange="S('bank',this.value)">${E(s.bank)}</textarea></div>
 <div class=card><b>締日と年度</b><label>月の締日</label><select onchange="S('close',+this.value)"><option value=0>末日</option>${[...Array(28)].map((_,i)=>`<option value=${i+1} ${+s.close==i+1?'selected':''}>${i+1}日</option>`).join('')}</select>
 <label>年度の開始月</label><select onchange="S('fy',+this.value);render()">${mopts(s.fy)}</select><p class=mut>終了月:${em}月</p></div>
-<div class=card><b>取引先</b>${D.clients.map(x=>`<div class=li><div>${E(x.name)} ${E(x.honor)}<div class=mut>標準単価 ${x.defp?Y(x.defp):'未設定'} / 残業単価 ${x.ot?Y(x.ot)+'/時間':'未設定'}</div></div><div style="white-space:nowrap"><button class="sub sm" onclick="ce='${x.id}';render()">修正</button> <button class="dng sm" onclick="delCl('${x.id}')">削除</button></div></div>`).join('')}
-<label>${ce?'取引先を修正':'取引先を追加'}:名称</label><input id=cn value="${E(c.name)}"><div class=g2><div><label>敬称</label><select id=ch2><option ${c.honor=='御中'?'selected':''}>御中</option><option ${c.honor=='様'?'selected':''}>様</option></select></div><div><label>標準単価(円/人工)</label><input id=cd type=number inputmode=numeric value="${c.defp}"></div></div>
+<div class=card><b>標準単価(5種類)</b><p class=mut>日報の「任意金額」が6種類目です。金額が空の欄は日報の選択肢に出ません。</p>${s.prices.map((p,i)=>`<div class=g2><div><label>名称(任意)</label><input value="${E(p.n)}" onchange="SP(${i},'n',this.value)"></div><div><label>単価${i+1}(円)</label><input type=number inputmode=numeric value="${p.v||''}" onchange="SP(${i},'v',this.value)"></div></div>`).join('')}</div>
+<div class=card><b>単位の候補</b><p class=mut>カンマ(,)で区切って入力します。日報と請求書の明細のプルダウンに出ます。</p><input value="${E(s.units)}" onchange="S('units',this.value)"></div>
+<div class=card><b>お支払期限</b><label>新しい請求書の初期期限</label><div class=g2><select onchange="S('dm',+this.value)">${['当月','翌月','翌々月'].map((t,i)=>`<option value=${i} ${+s.dm===i?'selected':''}>請求月の${t}</option>`).join('')}</select><select onchange="S('dd',+this.value)"><option value=0 ${+s.dd===0?'selected':''}>末日</option>${[...Array(28)].map((_,i)=>`<option value=${i+1} ${+s.dd===i+1?'selected':''}>${i+1}日</option>`).join('')}</select></div>
+<label>請求書への表示(初期設定)</label><select onchange="S('sd',this.value==='1')"><option value=1 ${s.sd!==false?'selected':''}>表示する</option><option value=0 ${s.sd===false?'selected':''}>表示しない</option></select><p class=mut>期限日と表示の有無は、請求書ごとにも変更できます。</p></div>
+<div class=card><b>取引先</b>${D.clients.map(x=>`<div class=li><div>${E(x.name)} ${E(x.honor)}<div class=mut>残業単価 ${x.ot?Y(x.ot)+'/時間':'未設定'}</div></div><div style="white-space:nowrap"><button class="sub sm" onclick="ce='${x.id}';render()">修正</button> <button class="dng sm" onclick="delCl('${x.id}')">削除</button></div></div>`).join('')}
+<label>${ce?'取引先を修正':'取引先を追加'}:名称</label><input id=cn value="${E(c.name)}"><label>敬称</label><select id=ch2><option ${c.honor=='御中'?'selected':''}>御中</option><option ${c.honor=='様'?'selected':''}>様</option></select>
 <label>残業単価(円/時間)</label><input id=co type=number inputmode=numeric value="${c.ot}"><div class=btns><button class=pri onclick="saveCl()">${ce?'更新':'追加'}</button>${ce?'<button class=sub onclick="ce=null;render()">キャンセル</button>':''}</div></div>
 <div class=card><b>バックアップ</b><p class=mut>機種変更や端末の初期化に備え、定期的に書き出してください。</p><div class=btns><button class=sub onclick="expBk()">書き出し</button></div><label>読み込み(現在のデータは置き換わります)</label><input type=file accept=".json" onchange="impBk(this.files[0])"></div>`}
 function S(k,v){D.s[k]=v;save()}
-function saveCl(){const o={name:$('#cn').value.trim(),honor:$('#ch2').value,defp:+$('#cd').value||0,ot:+$('#co').value||0};if(!o.name)return toast('名称を入力してください');
+function SP(i,k,v){D.s.prices[i][k]=k==='v'?+v||0:v.trim();save()}
+function saveCl(){const o={name:$('#cn').value.trim(),honor:$('#ch2').value,ot:+$('#co').value||0};if(!o.name)return toast('名称を入力してください');
 if(ce)Object.assign(D.clients.find(x=>x.id===ce),o);else D.clients.push({id:uid(),...o});ce=null;save();render()}
 function delCl(id){if(D.reports.some(r=>r.cid===id)||D.invoices.some(v=>v.cid===id))return toast('日報または請求書で使われているため削除できません');if(confirm('削除しますか?')){D.clients=D.clients.filter(x=>x.id!==id);save();render()}}
 const expBk=()=>saveBlob(new Blob([JSON.stringify(D)],{type:'application/json'}),`日報アプリ_バックアップ_${today()}.json`,'application/json');
