@@ -119,7 +119,7 @@ ${f('no','請求番号')}<div class=g2><div>${f('issue','発行日','date')}</di
 function delInv(){if(confirm('この請求書を削除しますか?')){D.invoices=D.invoices.filter(x=>x.id!==invId);invId=null;save();render()}}
 function invHtml(v){const c=cl(v.cid),s=D.s,t=tot(v);
 return`<div class="paper"><h1>請 求 書</h1><div class=row><div><div class=to>${E(c.name)} ${E(c.honor||'御中')}</div><div>件名:${E(v.subject)}</div><div>請求期間:${jp(v.from)}〜${jp(v.to)}</div></div>
-<div class=r><div>請求番号:${E(v.no)}</div><div>発行日:${jp(v.issue)}</div>${v.mod?`<div>修正日:${jp(v.mod)}</div>`:''}<div style="margin-top:10px"><b>${E(s.company)}</b><br>${E(s.name)}<br>${s.zip?'〒'+E(s.zip)+'<br>':''}${E(s.addr)}<br>TEL ${E(s.tel)}<br>登録番号 ${E(s.inv)}</div></div></div>
+<div class=r><div>請求番号:${E(v.no)}</div><div>発行日:${jp(v.issue)}</div>${v.mod?`<div>修正日:${jp(v.mod)}</div>`:''}<div style="margin-top:10px;display:inline-block;text-align:left"><b>${E(s.company)}</b><br>${E(s.name)}<br>${s.zip?'〒'+E(s.zip)+'<br>':''}${E(s.addr)}<br>TEL ${E(s.tel)}<br>登録番号 ${E(s.inv)}</div></div></div>
 <div class=big><span>ご請求金額(税込)</span><b>${Y(t.tot)}</b></div>
 <table><tr><th>日付</th><th>内容</th><th>数量</th><th>単位</th><th>単価</th><th>金額</th><th>税率</th></tr>${v.items.map(i=>`<tr><td class=n>${md(i.date)}</td><td class=c>${E(i.desc)}</td><td class=n>${i.qty}</td><td class=c>${E(i.unit)}</td><td class=n>${Y(i.price)}</td><td class=n>${Y(i.amt)}</td><td class=c>10%</td></tr>`).join('')}</table>
 <table class=tt><tr><th>10%対象 小計</th><td class=n>${Y(t.sub)}</td></tr><tr><th>消費税(10%)</th><td class=n>${Y(t.tax)}</td></tr><tr><th>合計(税込)</th><td class=n><b>${Y(t.tot)}</b></td></tr></table>
