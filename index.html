@@ -21,6 +21,7 @@ nav button.on{color:var(--ink);border-top-color:var(--y)}
 :focus-visible{outline:3px solid var(--y);outline-offset:1px}
 .li{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.li:last-child{border:0}
 .mut{color:var(--mut);font-size:13px;margin:4px 0}.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.tot{text-align:right;font-size:15px;margin-top:8px}
+.cn{margin-top:6px;padding:8px 10px;border-left:4px solid var(--y);background:#fff8dc;font-weight:700}.cn:empty{display:none}button:disabled{opacity:.35}
 .ov{position:fixed;inset:0;background:var(--bg);z-index:20;display:flex;flex-direction:column}.ov .bar{display:flex;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 10px 10px;background:var(--steel)}.ov .sc{flex:1;overflow:auto;padding:12px}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:4px;z-index:30;display:none;max-width:90%}
 .paper{width:794px;padding:48px;background:#fff;color:#111;font-size:13px;line-height:1.6;font-family:'Hiragino Sans','Noto Sans JP','Yu Gothic',Meiryo,sans-serif}
@@ -65,12 +66,12 @@ const mopts=v=>[...Array(12)].map((_,i)=>`<option value=${i+1} ${+v==i+1?'select
 /* ---- 日報 ---- */
 function vReport(){
 if(!D.clients.length)return`<div class=card>最初に「設定」で取引先を登録してください。<div class=btns><button class=pri onclick="go('c')">設定を開く</button></div></div>`;
-const r=D.reports.find(x=>x.id===repEdit)||{date:today(),cid:D.clients[0].id,site:'',nin:1,price:(pl()[0]||{}).v||'',ot:0,note:''};
+const r=D.reports.find(x=>x.id===repEdit)||{date:today(),cid:'',site:'',nin:1,price:(pl()[0]||{}).v||'',ot:0,note:''};
 const sel=pl().find(p=>p.v===+r.price),pk=sel?String(sel.i):'x';
 const list=D.reports.filter(x=>x.date.startsWith(rm)).sort((a,b)=>a.date<b.date?1:-1);
 return`<div class=card><b>${repEdit?'日報を修正':'日報を入力'}</b>
 <label>日付</label><input id=rd type=date value="${r.date}">
-<label>取引先</label><select id=rc>${opts(D.clients,r.cid)}</select>
+<label>取引先</label><select id=rc onchange="showCl(this.value)">${r.cid?'':'<option value="">選択してください</option>'}${opts(D.clients,r.cid)}</select><div id=rcn class=cn>${r.cid?E(cl(r.cid).name)+' '+E(cl(r.cid).honor||''):''}</div>
 <label>現場名または名称</label><input id=rs value="${E(r.site)}">
 <div class=g2><div><label>数量</label><input id=rn type=number inputmode=decimal step=any value="${r.nin}"></div><div><label>単位</label><select id=ru>${uo(r.unit||ul()[0])}</select></div></div>
 <label>単価</label><select id=rk onchange="pkc(this.value)">${pl().map(p=>`<option value=${p.i} ${String(p.i)===pk?'selected':''}>${E(p.n)} ${Y(p.v)}</option>`).join('')}<option value=x ${pk==='x'?'selected':''}>任意金額</option></select>
@@ -80,6 +81,7 @@ return`<div class=card><b>${repEdit?'日報を修正':'日報を入力'}</b>
 <div class=btns><button class=pri onclick="saveRep()">保存</button>${repEdit?'<button class=sub onclick="repEdit=null;render()">キャンセル</button>':''}</div></div>
 <div class=card><label style="margin-top:0">表示する月</label><input type=month value="${rm}" onchange="rm=this.value;render()">
 ${list.map(x=>`<div class=li><div>${md(x.date)} ${E(x.site)}<div class=mut>${E(cl(x.cid).name)} / ${x.nin}${E(x.unit||'人工')}×${Y(x.price)}${x.ot?` / 残業${x.ot}h`:''}${x.note?' / '+E(x.note):''}</div></div><div style="white-space:nowrap"><button class="sub sm" onclick="repEdit='${x.id}';render();scrollTo(0,0)">修正</button> <button class="dng sm" onclick="delRep('${x.id}')">削除</button></div></div>`).join('')||'<p class=mut>この月の日報はまだありません。</p>'}</div>`}
+function showCl(v){const c=D.clients.find(x=>x.id===v);$('#rcn').textContent=c?`${c.name} ${c.honor||''}`:''}
 function pkc(v){$('#rpw').style.display=v==='x'?'block':'none'}
 function saveRep(){const k=$('#rk').value,o={date:$('#rd').value,cid:$('#rc').value,site:$('#rs').value.trim(),nin:+$('#rn').value||0,unit:$('#ru').value,price:k==='x'?+$('#rp').value||0:+D.s.prices[+k].v,ot:+$('#ro').value||0,note:$('#rt').value.trim()};
 if(!o.date||!o.cid||!o.site)return toast('日付・取引先・現場名を入力してください');
@@ -150,12 +152,14 @@ return`<div class=card><b>自社情報</b>${f('company','会社名')}${f('name',
 <div class=card><b>単位の候補</b><p class=mut>カンマ(,)で区切って入力します。日報と請求書の明細のプルダウンに出ます。</p><input value="${E(s.units)}" onchange="S('units',this.value)"></div>
 <div class=card><b>お支払期限</b><label>新しい請求書の初期期限</label><div class=g2><select onchange="S('dm',+this.value)">${['当月','翌月','翌々月'].map((t,i)=>`<option value=${i} ${+s.dm===i?'selected':''}>請求月の${t}</option>`).join('')}</select><select onchange="S('dd',+this.value)"><option value=0 ${+s.dd===0?'selected':''}>末日</option>${[...Array(28)].map((_,i)=>`<option value=${i+1} ${+s.dd===i+1?'selected':''}>${i+1}日</option>`).join('')}</select></div>
 <label>請求書への表示(初期設定)</label><select onchange="S('sd',this.value==='1')"><option value=1 ${s.sd!==false?'selected':''}>表示する</option><option value=0 ${s.sd===false?'selected':''}>表示しない</option></select><p class=mut>期限日と表示の有無は、請求書ごとにも変更できます。</p></div>
-<div class=card><b>取引先</b>${D.clients.map(x=>`<div class=li><div>${E(x.name)} ${E(x.honor)}<div class=mut>残業単価 ${x.ot?Y(x.ot)+'/時間':'未設定'}</div></div><div style="white-space:nowrap"><button class="sub sm" onclick="ce='${x.id}';render()">修正</button> <button class="dng sm" onclick="delCl('${x.id}')">削除</button></div></div>`).join('')}
-<label>${ce?'取引先を修正':'取引先を追加'}:名称</label><input id=cn value="${E(c.name)}"><label>敬称</label><select id=ch2><option ${c.honor=='御中'?'selected':''}>御中</option><option ${c.honor=='様'?'selected':''}>様</option></select>
+<div class=card><b>取引先</b>${D.clients.map((x,i)=>`<div class=li style="flex-wrap:wrap"><div style="flex:1 1 150px">${E(x.name)} ${E(x.honor)}<div class=mut>残業単価 ${x.ot?Y(x.ot)+'/時間':'未設定'}</div></div><div style="white-space:nowrap"><button class="sub sm" aria-label="上へ" ${i?'':'disabled'} onclick="mvCl(${i},-1)">↑</button> <button class="sub sm" aria-label="下へ" ${i<D.clients.length-1?'':'disabled'} onclick="mvCl(${i},1)">↓</button> <button class="sub sm" onclick="ce='${x.id}';render()">修正</button> <button class="dng sm" onclick="delCl('${x.id}')">削除</button></div></div>`).join('')}
+${D.clients.length>1?'<div class=btns style="margin-bottom:6px"><button class="sub sm" onclick="sortCl()">名称の五十音順に並べる</button></div>':''}<label>${ce?'取引先を修正':'取引先を追加'}:名称</label><input id=cn value="${E(c.name)}"><label>敬称</label><select id=ch2><option ${c.honor=='御中'?'selected':''}>御中</option><option ${c.honor=='様'?'selected':''}>様</option></select>
 <label>残業単価(円/時間)</label><input id=co type=number inputmode=numeric value="${c.ot}"><div class=btns><button class=pri onclick="saveCl()">${ce?'更新':'追加'}</button>${ce?'<button class=sub onclick="ce=null;render()">キャンセル</button>':''}</div></div>
 <div class=card><b>バックアップ</b><p class=mut>機種変更や端末の初期化に備え、定期的に書き出してください。</p><div class=btns><button class=sub onclick="expBk()">書き出し</button></div><label>読み込み(現在のデータは置き換わります)</label><input type=file accept=".json" onchange="impBk(this.files[0])"></div>`}
 function S(k,v){D.s[k]=v;save()}
 function SP(i,k,v){D.s.prices[i][k]=k==='v'?+v||0:v.trim();save()}
+function mvCl(i,d){const a=D.clients,j=i+d;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];save();render()}
+function sortCl(){D.clients.sort((a,b)=>a.name.localeCompare(b.name,'ja'));save();render()}
 function saveCl(){const o={name:$('#cn').value.trim(),honor:$('#ch2').value,ot:+$('#co').value||0};if(!o.name)return toast('名称を入力してください');
 if(ce)Object.assign(D.clients.find(x=>x.id===ce),o);else D.clients.push({id:uid(),...o});ce=null;save();render()}
 function delCl(id){if(D.reports.some(r=>r.cid===id)||D.invoices.some(v=>v.cid===id))return toast('日報または請求書で使われているため削除できません');if(confirm('削除しますか?')){D.clients=D.clients.filter(x=>x.id!==id);save();render()}}
